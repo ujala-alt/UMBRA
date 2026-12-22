@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import InitializeVaultPage from '../features/vault/pages/InitializeVaultPage.jsx';
+import UnlockVaultPage from '../features/vault/pages/UnlockVaultPage.jsx';
 import DashboardPage from '../pages/DashboardPage.jsx';
 import HomePage from '../pages/HomePage.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
@@ -16,27 +17,40 @@ function AuthLoading() {
 }
 
 function RequireUnauthenticated({ children }) {
-  const { isAuthenticated, vaultInitialized, loading } = useAuth();
+  const { isAuthenticated, vaultInitialized, isVaultUnlocked, loading } = useAuth();
   if (loading) return <AuthLoading />;
   if (isAuthenticated) {
-    return <Navigate to={vaultInitialized ? '/dashboard' : '/vault/initialize'} replace />;
+    if (!vaultInitialized) return <Navigate to="/vault/initialize" replace />;
+    return <Navigate to={isVaultUnlocked ? '/dashboard' : '/vault/unlock'} replace />;
   }
   return children;
 }
 
 function RequireVaultSetup({ children }) {
-  const { isAuthenticated, vaultInitialized, loading } = useAuth();
+  const { isAuthenticated, vaultInitialized, isVaultUnlocked, loading } = useAuth();
   if (loading) return <AuthLoading />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (vaultInitialized) return <Navigate to="/dashboard" replace />;
+  if (vaultInitialized) {
+    return <Navigate to={isVaultUnlocked ? '/dashboard' : '/vault/unlock'} replace />;
+  }
   return children;
 }
 
-function RequireInitializedVault({ children }) {
-  const { isAuthenticated, vaultInitialized, loading } = useAuth();
+function RequireVaultUnlock({ children }) {
+  const { isAuthenticated, vaultInitialized, isVaultUnlocked, loading } = useAuth();
   if (loading) return <AuthLoading />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (!vaultInitialized) return <Navigate to="/vault/initialize" replace />;
+  if (isVaultUnlocked) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+function RequireUnlockedVault({ children }) {
+  const { isAuthenticated, vaultInitialized, isVaultUnlocked, loading } = useAuth();
+  if (loading) return <AuthLoading />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!vaultInitialized) return <Navigate to="/vault/initialize" replace />;
+  if (!isVaultUnlocked) return <Navigate to="/vault/unlock" replace />;
   return children;
 }
 
@@ -69,11 +83,19 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/vault/unlock"
+        element={
+          <RequireVaultUnlock>
+            <UnlockVaultPage />
+          </RequireVaultUnlock>
+        }
+      />
+      <Route
         path="/dashboard"
         element={
-          <RequireInitializedVault>
+          <RequireUnlockedVault>
             <DashboardPage />
-          </RequireInitializedVault>
+          </RequireUnlockedVault>
         }
       />
       <Route path="*" element={<NotFoundPage />} />

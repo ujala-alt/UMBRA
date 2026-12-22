@@ -8,6 +8,29 @@ export async function getVaultStatus(userId) {
   return { vaultInitialized };
 }
 
+// Returns ONLY non-secret KDF metadata and the encrypted/wrapped VEK so the client
+// can derive the KEK and unwrap the VEK locally during vault unlock.
+export async function getVaultMetadata(userId) {
+  const vault = await vaultRepository.findByUserId(userId);
+  if (!vault) {
+    throw new AppError('Vault has not been initialized for this account', 404, 'VAULT_NOT_INITIALIZED');
+  }
+  return {
+    cryptoVersion: vault.cryptoVersion,
+    kdfAlgorithm: vault.kdfAlgorithm,
+    kdfSalt: vault.kdfSalt.toString('base64'),
+    kdfParameters: {
+      memoryCost: vault.kdfParameters.memoryCost,
+      timeCost: vault.kdfParameters.timeCost,
+      parallelism: vault.kdfParameters.parallelism,
+    },
+    encryptionAlgorithm: vault.encryptionAlgorithm,
+    encryptedVaultKey: vault.encryptedVaultKey.toString('base64'),
+    wrappingNonce: vault.wrappingNonce.toString('base64'),
+    initializedAt: vault.initializedAt,
+  };
+}
+
 export async function initializeVault({
   userId,
   cryptoVersion,

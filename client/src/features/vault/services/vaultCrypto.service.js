@@ -3,10 +3,12 @@ import {
   DEFAULT_KDF_PARAMETERS,
   ENCRYPTION_ALGORITHM,
   KDF_ALGORITHM,
+  MAX_ENTRY_CIPHERTEXT_BYTES,
   VAULT_CRYPTO_BYTE_LENGTHS,
   VAULT_CRYPTO_VERSION,
 } from '../config/vaultCrypto.config.js';
 import {
+  base64ToBytes,
   bestEffortZeroBytes,
   bytesToBase64,
   generateRandomBytes,
@@ -191,5 +193,179 @@ export async function initializeVaultCrypto(masterPassword) {
   } finally {
     // Best-effort overwrite of raw VEK bytes before exiting initialization.
     bestEffortZeroBytes(vaultKey);
+  }
+}
+
+/**
+ * Imports a raw 256-bit VEK into Web Crypto as a non-extractable AES-256-GCM CryptoKey.
+ */
+export async function importVaultKey(rawVaultKeyBytes) {
+  if (
+    !(rawVaultKeyBytes instanceof Uint8Array) ||
+    rawVaultKeyBytes.length !== VAULT_CRYPTO_BYTE_LENGTHS.vaultKey
+  ) {
+    throw new TypeError(`Vault key must be a ${VAULT_CRYPTO_BYTE_LENGTHS.vaultKey}-byte Uint8Array.`);
+  }
+
+  const subtle = getSubtleCrypto();
+  return subtle.importKey(
+    'raw',
+    rawVaultKeyBytes,
+    { name: 'AES-GCM', length: 256 },
+    false, // non-extractable CryptoKey
+    ['encrypt', 'decrypt'],
+  );
+}
+
+/**
+ * Unlocks an initialized vault locally:
+ * 1. Validates crypto version and metadata
+ * 2. Derives non-extractable KEK from master password via Argon2id
+ * 3. Unwraps the VEK with AES-256-GCM
+ * 4. Imports the VEK as a non-extractable AES-256-GCM CryptoKey
+ * 5. Best-effort zeroes raw VEK bytes in memory
+ */
+export async function unlockVaultCrypto(masterPassword, vaultMetadata) {
+  if (typeof masterPassword !== 'string' || masterPassword.length === 0) {
+    throw new Error('Master password is required.');
+  }
+  if (!vaultMetadata || vaultMetadata.cryptoVersion !== VAULT_CRYPTO_VERSION) {
+    throw new Error('Unsupported vault cryptographic version.');
+  }
+  if (
+    vaultMetadata.kdfAlgorithm !== KDF_ALGORITHM ||
+    vaultMetadata.encryptionAlgorithm !== ENCRYPTION_ALGORITHM
+  ) {
+    throw new Error('Unsupported vault cryptographic algorithm.');
+  }
+
+  const salt = base64ToBytes(vaultMetadata.kdfSalt);
+  const encryptedVaultKey = base64ToBytes(vaultMetadata.encryptedVaultKey);
+  const wrappingNonce = base64ToBytes(vaultMetadata.wrappingNonce);
+
+  const wrappingKey = await deriveWrappingKey(
+    masterPassword,
+    salt,
+    vaultMetadata.kdfParameters,
+  );
+
+  let rawVaultKey;
+  try {
+    rawVaultKey = await unwrapVaultKey(encryptedVaultKey, wrappingKey, wrappingNonce);
+    return await importVaultKey(rawVaultKey);
+  } finally {
+    bestEffortZeroBytes(rawVaultKey);
+  }
+}
+
+/**
+ * Encrypts a plaintext vault entry object locally using AES-256-GCM and a fresh 96-bit nonce.
+ * Returns ONLY opaque Base64 ciphertext, nonce, and cryptoVersion safe to send to the backend.
+ */
+export async function encryptVaultEntry(entry, vaultKey) {
+  if (!entry || typeof entry !== 'object') {
+    throw new TypeError('Vault entry must be an object.');
+  }
+  if (!vaultKey) {
+    throw new TypeError('Vault is locked. A valid vault CryptoKey is required.');
+  }
+
+  const normalizedEntry = {
+    title: typeof entry.title === 'string' ? entry.title.trim() : '',
+    username: typeof entry.username === 'string' ? entry.username.trim() : '',
+    password: typeof entry.password === 'string' ? entry.password : '',
+    website: typeof entry.website === 'string' ? entry.website.trim() : '',
+    notes: typeof entry.notes === 'string' ? entry.notes : '',
+  };
+
+  if (!normalizedEntry.title) {
+    throw new Error('Entry title is required.');
+  }
+
+  const plaintextBytes = new TextEncoder().encode(JSON.stringify(normalizedEntry));
+  const nonce = generateRandomBytes(VAULT_CRYPTO_BYTE_LENGTHS.nonce);
+  const subtle = getSubtleCrypto();
+
+  try {
+    const ciphertextBuffer = await subtle.encrypt(
+      {
+        name: 'AES-GCM',
+        iv: nonce,
+        tagLength: VAULT_CRYPTO_BYTE_LENGTHS.authTag * 8,
+      },
+      vaultKey,
+      plaintextBytes,
+    );
+
+    const ciphertextBytes = new Uint8Array(ciphertextBuffer);
+    if (ciphertextBytes.length > MAX_ENTRY_CIPHERTEXT_BYTES) {
+      throw new Error('Encrypted entry exceeds maximum allowed size.');
+    }
+
+    return {
+      encryptedData: bytesToBase64(ciphertextBytes),
+      nonce: bytesToBase64(nonce),
+      cryptoVersion: VAULT_CRYPTO_VERSION,
+    };
+  } finally {
+    bestEffortZeroBytes(plaintextBytes);
+  }
+}
+
+/**
+ * Decrypts an encrypted vault entry record locally using AES-256-GCM.
+ * Never falls back to plaintext and throws a safe error on tampering or wrong key.
+ */
+export async function decryptVaultEntry(encryptedRecord, vaultKey) {
+  if (!encryptedRecord || typeof encryptedRecord !== 'object') {
+    throw new TypeError('Encrypted record must be an object.');
+  }
+  if (encryptedRecord.cryptoVersion !== VAULT_CRYPTO_VERSION) {
+    throw new Error('Unsupported vault entry cryptographic version.');
+  }
+  if (!vaultKey) {
+    throw new TypeError('Vault is locked. A valid vault CryptoKey is required.');
+  }
+
+  const ciphertextBytes = base64ToBytes(encryptedRecord.encryptedData);
+  const nonce = base64ToBytes(encryptedRecord.nonce);
+
+  if (nonce.length !== VAULT_CRYPTO_BYTE_LENGTHS.nonce) {
+    throw new Error('Invalid vault entry nonce length.');
+  }
+  if (ciphertextBytes.length < VAULT_CRYPTO_BYTE_LENGTHS.authTag) {
+    throw new Error('Invalid vault entry ciphertext length.');
+  }
+
+  const subtle = getSubtleCrypto();
+  let plaintextBytes;
+  try {
+    const plaintextBuffer = await subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: nonce,
+        tagLength: VAULT_CRYPTO_BYTE_LENGTHS.authTag * 8,
+      },
+      vaultKey,
+      ciphertextBytes,
+    );
+    plaintextBytes = new Uint8Array(plaintextBuffer);
+    const parsed = JSON.parse(new TextDecoder().decode(plaintextBytes));
+
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Invalid decrypted entry format.');
+    }
+
+    return {
+      title: typeof parsed.title === 'string' ? parsed.title : '',
+      username: typeof parsed.username === 'string' ? parsed.username : '',
+      password: typeof parsed.password === 'string' ? parsed.password : '',
+      website: typeof parsed.website === 'string' ? parsed.website : '',
+      notes: typeof parsed.notes === 'string' ? parsed.notes : '',
+    };
+  } catch {
+    throw new Error('Failed to decrypt vault entry. Data may be tampered or key is invalid.');
+  } finally {
+    bestEffortZeroBytes(plaintextBytes);
   }
 }

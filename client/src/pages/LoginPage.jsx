@@ -19,7 +19,7 @@ function LoginPage() {
     try {
       const { vaultInitialized } = await login({ email, password });
       setPassword('');
-      navigate(vaultInitialized ? '/dashboard' : '/vault/initialize', { replace: true });
+      navigate(vaultInitialized ? '/vault/unlock' : '/vault/initialize', { replace: true });
     } catch (err) {
       setError(
         err?.response?.data?.error?.message ||

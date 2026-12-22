@@ -45,3 +45,10 @@ export const vaultInitRateLimiter = createRateLimiter({
   code: 'VAULT_INIT_RATE_LIMITED',
   message: 'Too many vault initialization attempts. Please try again later.',
 });
+
+export const vaultEntriesRateLimiter = createRateLimiter({
+  windowMs: env.authRateLimitWindowMs,
+  max: Number(process.env.VAULT_ENTRIES_RATE_LIMIT_MAX) || 300,
+  code: 'VAULT_RATE_LIMITED',
+  message: 'Too many vault requests. Please try again later.',
+});

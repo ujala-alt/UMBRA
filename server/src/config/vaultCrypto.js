@@ -17,6 +17,8 @@ export const SUPPORTED_VAULT_CRYPTO_PROFILES = Object.freeze({
     vaultKeyLengthBytes: 32, // 256-bit VEK
     authTagLengthBytes: 16, // 128-bit GCM authentication tag
     wrappedKeyLengthBytes: 48, // 32-byte ciphertext + 16-byte GCM tag
+    minEntryCiphertextBytes: 16, // Minimum GCM tag length
+    maxEntryCiphertextBytes: 64 * 1024, // 64 KiB max encrypted entry payload
   }),
 });
 

@@ -26,3 +26,4 @@ export const VAULT_CRYPTO_BYTE_LENGTHS = Object.freeze({
 
 export const MASTER_PASSWORD_MIN_LENGTH = 12;
 export const MASTER_PASSWORD_MAX_LENGTH = 128;
+export const MAX_ENTRY_CIPHERTEXT_BYTES = 64 * 1024;

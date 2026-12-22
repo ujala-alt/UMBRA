@@ -245,3 +245,129 @@
   align-items: center;
   gap: var(--space-3);
 }
+
+.vault-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-6) 0;
+}
+
+.vault-dashboard__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.vault-dashboard__grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (max-width: 820px) {
+  .vault-dashboard__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vault-panel {
+  padding: var(--space-6);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.vault-panel__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.vault-panel__title {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.vault-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.vault-entry-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+}
+
+.vault-entry-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.vault-entry-item:hover,
+.vault-entry-item--active {
+  border-color: var(--color-accent);
+  background-color: var(--color-surface-elevated);
+}
+
+.vault-entry-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.vault-entry-meta {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  word-break: break-all;
+}
+
+.vault-empty {
+  padding: var(--space-6) var(--space-2);
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 0.95rem;
+}
+
+.vault-detail-grid {
+  margin: 0;
+}
+
+.vault-detail-full {
+  grid-column: 1 / -1;
+}
+
+.form-textarea {
+  resize: vertical;
+  font-family: var(--font-sans);
+}
+
+.btn--danger {
+  background-color: var(--color-danger);
+  color: #0b0d14;
+}
+
+.btn--danger:hover:not(:disabled) {
+  opacity: 0.9;
+}

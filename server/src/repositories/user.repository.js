@@ -27,3 +27,14 @@ export async function createUser({ email, displayName, passwordHash }) {
     passwordHash,
   });
 }
+
+export async function markVaultInitialized(userId) {
+  if (!mongoose.isValidObjectId(userId)) {
+    return null;
+  }
+  return User.findByIdAndUpdate(
+    userId,
+    { $set: { vaultInitialized: true } },
+    { returnDocument: 'after' },
+  );
+}

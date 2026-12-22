@@ -38,3 +38,10 @@ export const refreshRateLimiter = createRateLimiter({
   code: 'REFRESH_RATE_LIMITED',
   message: 'Too many token refresh attempts. Please try again later.',
 });
+
+export const vaultInitRateLimiter = createRateLimiter({
+  windowMs: env.authRateLimitWindowMs,
+  max: Number(process.env.VAULT_INIT_RATE_LIMIT_MAX) || 10,
+  code: 'VAULT_INIT_RATE_LIMITED',
+  message: 'Too many vault initialization attempts. Please try again later.',
+});
